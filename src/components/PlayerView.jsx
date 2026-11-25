@@ -9,9 +9,11 @@ import { Gauge } from 'lucide-react';
 
 const client = generateClient();
 
+// Keep in sync with NUGGETS_ROSTER in create_AWS_payload.py, which is the
+// roster the backend uses to write player rows for the 2026-27 season.
 const roster = [
-  "Aaron Gordon", "Bruce Brown", "Cameron Johnson", "Christian Braun", "Curtis Jones", "DaRon Holmes II", "Hunter Tyson", "Jalen Pickett", "Jamal Murray", 
-  "Jonas Valanciunas", "Julian Strawther", "Nikola Jokic", "Peyton Watson", "Spencer Jones", "Tamar Bates", "Tim Hardaway Jr.", "Zeke Nnaji", "David Adelman"
+  "Aaron Gordon", "Bruce Brown", "Cameron Johnson", "Christian Braun", "Marvin Bagley III", "DaRon Holmes II", "Trevon Brazile", "Ryan Nembhard", "Jamal Murray",
+  "DeMar DeRozan", "Julian Strawther", "Nikola Jokic", "Alpha Diallo", "Spencer Jones", "Bryce Hopkins", "Tim Hardaway Jr.", "Zeke Nnaji", "David Adelman"
 ];
 
 const METRICS = [
