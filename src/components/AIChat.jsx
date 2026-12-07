@@ -28,7 +28,7 @@ export default function AIChat() {
   const [messages, setMessages] = useState([
     { 
       role: 'ai', 
-      content: "Hello! I'm the Nuggets AI powered by gemma-4-26b-a4b-it. Ask me anything about player sentiment, performance, recent games, or season trends.",
+      content: "Hello! I'm the Nuggets AI powered by DeepSeek. Ask me anything about player sentiment, performance, recent games, or season trends.",
       thoughts: [],
       isThinking: false
     }
@@ -63,7 +63,11 @@ export default function AIChat() {
       variables: { sessionId: sessionId }
     }).subscribe({
       next: ({ data }) => {
-        const { answer, type } = data.onAIResponse;
+        const payload = data && data.onAIResponse;
+        console.debug('[AIChat] onAIResponse', payload);
+        if (!payload) return;
+
+        const { answer, type } = payload;
         
         setMessages(prev => {
           const newMessages = [...prev];
@@ -77,7 +81,9 @@ export default function AIChat() {
               // Add thought to the array
               updatedMsg.thoughts = [...(updatedMsg.thoughts || []), answer];
             } 
-            else if (type === 'DONE') {
+            else if (type === 'DONE' || !type) {
+              // The Lambda's pushAnswer mutation sends no `type`, so a null/absent
+              // type is the final answer, not an intermediate step.
               // Pop in the full final text
               updatedMsg.content = answer;
               updatedMsg.isThinking = false;
