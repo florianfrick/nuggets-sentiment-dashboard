@@ -64,7 +64,6 @@ export default function AIChat() {
     }).subscribe({
       next: ({ data }) => {
         const payload = data && data.onAIResponse;
-        console.debug('[AIChat] onAIResponse', payload);
         if (!payload) return;
 
         const { answer, type } = payload;
