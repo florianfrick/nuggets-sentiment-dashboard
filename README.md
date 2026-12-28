@@ -11,8 +11,8 @@ Website hosted on AWS at: https://main.d15pci5w4la9yj.amplifyapp.com/
 - Frontend: React, Vite, TailwindCSS, and Recharts for high-performance data visualization.
 - API Layer: AWS AppSync (GraphQL) for real-time data fetching and subscription capabilities.
 - Database: AWS DynamoDB designed with single-table architecture for efficient querying of time-series data.
-- Backend Processing: Automated Python scripts to scrape Reddit and call Gemini's Gemma 3 27B model for one-shot sentiment analysis.
-- Agentic AI Chat: Websocket connection between users and an AWS Lambda which performs RAG (retrieval augmented generation) with the Gemma 4 31B model.
+- Backend Processing: Automated Python scripts scrape Reddit, fetch NBA boxscores, and call Gemini's Gemma model for one-shot sentiment analysis. Player rows are derived from each game's boxscore, so roster changes are picked up automatically.
+- Agentic AI Chat: AWS Lambda (`askNuggetsAI`) using DeepSeek with tool calling over DynamoDB, invoked by AppSync and streaming answers back through a subscription.
 
 **Agentic RAG Chat Feature**
 - This feature allows users to ask complex questions that are answered by combining real-time data retrieval with generative AI capabilities.

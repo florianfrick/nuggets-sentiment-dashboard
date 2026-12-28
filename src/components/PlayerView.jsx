@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { generateClient } from 'aws-amplify/api';
-import { getPlayerHistory } from '../graphql/queries'; 
+import { getPlayerHistory, listSeasonStats } from '../graphql/queries'; 
 import { getSeasonKey } from '../utils/season';
 import About from './About';
 
@@ -8,13 +8,6 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceL
 import { Gauge } from 'lucide-react';
 
 const client = generateClient();
-
-// Keep in sync with NUGGETS_ROSTER in create_AWS_payload.py, which is the
-// roster the backend uses to write player rows for the 2026-27 season.
-const roster = [
-  "Aaron Gordon", "Bruce Brown", "Cameron Johnson", "Christian Braun", "Marvin Bagley III", "DaRon Holmes II", "Trevon Brazile", "Ryan Nembhard", "Jamal Murray",
-  "DeMar DeRozan", "Julian Strawther", "Nikola Jokic", "Alpha Diallo", "Spencer Jones", "Bryce Hopkins", "Tim Hardaway Jr.", "Zeke Nnaji", "David Adelman"
-];
 
 const METRICS = [
   { key: 'plusminus', label: 'Plus/Minus', isPercent: false },
@@ -136,12 +129,87 @@ export default function PlayerView({ onGameSelect, games = [], initialPlayer, se
   const [selectedMetric, setSelectedMetric] = useState(METRICS[0]);
   const [playerData, setPlayerData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [roster, setRoster] = useState({ current: [], past: [] });
 
   useEffect(() => {
     if (initialPlayer) {
       setSelectedPlayer(initialPlayer);
     }
   }, [initialPlayer]);
+
+  // Derive the roster from the season's stored player rows so trades and
+  // call-ups appear automatically (and departed players stay viewable for the
+  // games they played in this season). Players on the latest processed game
+  // are the current roster; everyone else who appeared this season is "past".
+  useEffect(() => {
+    if (!games.length) {
+      setRoster({ current: [], past: [] });
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetchRoster() {
+      try {
+        const result = await client.graphql({
+          query: listSeasonStats,
+          variables: { limit: 5000 }
+        });
+
+        const seasonPKs = new Set(games.map(g => g.PK));
+        const latestGame = games.reduce((latest, game) => (
+          !latest || String(game.date) > String(latest.date) ? game : latest
+        ), null);
+        const totals = new Map();
+        const latestGamePlayers = new Set();
+
+        for (const stat of result.data.listSeasonStats || []) {
+          if (!seasonPKs.has(stat.PK) || !stat.player_name) continue;
+          if (selectedSeason && getSeasonKey(stat.date) !== selectedSeason) continue;
+
+          const entry = totals.get(stat.player_name) || {
+            name: stat.player_name,
+            minutes: 0
+          };
+          entry.minutes += Number(stat.minutes || 0);
+          totals.set(stat.player_name, entry);
+
+          if (latestGame && stat.PK === latestGame.PK) {
+            latestGamePlayers.add(stat.player_name);
+          }
+        }
+
+        const names = [...totals.values()]
+          .sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name))
+          .map(entry => entry.name);
+
+        const hasLatestGamePlayers = latestGamePlayers.size > 0;
+        const current = hasLatestGamePlayers
+          ? names.filter(name => latestGamePlayers.has(name))
+          : names;
+        const past = hasLatestGamePlayers
+          ? names.filter(name => !latestGamePlayers.has(name))
+          : [];
+
+        if (!cancelled) setRoster({ current, past });
+      } catch (err) {
+        console.error("Error fetching roster:", err);
+        if (!cancelled) setRoster({ current: [], past: [] });
+      }
+    }
+
+    fetchRoster();
+    return () => { cancelled = true; };
+  }, [games, selectedSeason]);
+
+  useEffect(() => {
+    const allPlayers = [...roster.current, ...roster.past];
+    if (!allPlayers.length || allPlayers.includes(selectedPlayer)) return;
+    const fallback = roster.current.includes("Nikola Jokic")
+      ? "Nikola Jokic"
+      : (roster.current[0] || allPlayers[0]);
+    setSelectedPlayer(fallback);
+  }, [roster, selectedPlayer]);
 
   useEffect(() => {
     async function fetchHistory() {
@@ -270,21 +338,50 @@ export default function PlayerView({ onGameSelect, games = [], initialPlayer, se
   return (
     <div className="mt-4 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full overflow-hidden">
       
-      <div className="flex overflow-x-auto gap-2 pb-4 mb-4 w-full snap-x">
-        {roster.map(player => (
-          <button
-            key={player}
-            onClick={() => setSelectedPlayer(player)}
-            // Added whitespace-nowrap and shrink-0 to prevent buttons from squishing
-            className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap shrink-0 snap-start ${
-              selectedPlayer === player 
-                ? "bg-yellow-500 text-blue-900 scale-105 shadow-lg" 
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-            }`}
-          >
-            {player}
-          </button>
-        ))}
+      <div className="space-y-4 pb-4 mb-4 w-full">
+        <div>
+          <div className="text-slate-500 text-[10px] uppercase font-bold tracking-wider mb-2">
+            Current Roster
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {roster.current.map(player => (
+              <button
+                key={`current-${player}`}
+                onClick={() => setSelectedPlayer(player)}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                  selectedPlayer === player
+                    ? "bg-yellow-500 text-blue-900 scale-105 shadow-lg"
+                    : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                }`}
+              >
+                {player}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {roster.past.length > 0 && (
+          <div>
+            <div className="text-slate-500 text-[10px] uppercase font-bold tracking-wider mb-2">
+              Past Players
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {roster.past.map(player => (
+                <button
+                  key={`past-${player}`}
+                  onClick={() => setSelectedPlayer(player)}
+                  className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${
+                    selectedPlayer === player
+                      ? "bg-yellow-500 text-blue-900 border-yellow-500 scale-105 shadow-lg"
+                      : "bg-slate-900 text-slate-400 border-slate-700 hover:bg-slate-800 hover:text-slate-200"
+                  }`}
+                >
+                  {player}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
